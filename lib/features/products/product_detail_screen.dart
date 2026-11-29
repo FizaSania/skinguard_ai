@@ -56,6 +56,7 @@ class ProductDetailScreen extends StatelessWidget {
                       borderRadius: BorderRadius.circular(AppRadius.lg),
                       child: Image.network(
                         product.imageUrl!,
+                        headers: const {'ngrok-skip-browser-warning': 'true'},
                         height: 180,
                         fit: BoxFit.contain,
                         errorBuilder: (_, _, _) => Column(

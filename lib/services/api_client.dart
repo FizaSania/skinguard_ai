@@ -70,6 +70,7 @@ class ApiClient {
   }) async {
     final headers = <String, String>{
       'Accept': 'application/json',
+      'ngrok-skip-browser-warning': 'true',
       if (jsonContent) 'Content-Type': 'application/json',
     };
     if (auth) {

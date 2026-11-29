@@ -116,6 +116,7 @@ class ProductCard extends StatelessWidget {
                     borderRadius: BorderRadius.circular(AppRadius.md),
                     child: Image.network(
                       p.imageUrl!,
+                      headers: const {'ngrok-skip-browser-warning': 'true'},
                       fit: BoxFit.contain,
                       errorBuilder: (_, _, _) =>
                           ProductBottle(color: p.accentColor, height: 76),
