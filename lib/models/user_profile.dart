@@ -1,7 +1,6 @@
 enum Gender {
   female('Female'),
   male('Male'),
-  nonBinary('Non-binary'),
   preferNotToSay('Prefer not to say');
 
   const Gender(this.label);
