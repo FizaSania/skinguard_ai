@@ -27,7 +27,8 @@ class PhotoReviewScreen extends StatelessWidget {
     final isPatch = session.type == ScanType.patch;
 
     final targets = session.captureTargets;
-    final remaining = targets.where((t) => session.imageFor(t) == null).length;
+    final nextIndex = scans.nextMissingIndex;
+    final next = nextIndex == null ? null : targets[nextIndex];
 
     if (image == null) {
       return PageLayout(children: [
@@ -56,7 +57,7 @@ class PhotoReviewScreen extends StatelessWidget {
           const SizedBox(width: AppSpacing.md),
           Expanded(
             child: PrimaryButton(
-              label: remaining == 0 ? 'Continue' : 'Next region',
+              label: next == null ? 'Continue' : 'Next: ${next.label}',
               onPressed: () =>
                   Navigator.pop(context, ReviewOutcome.continued),
             ),

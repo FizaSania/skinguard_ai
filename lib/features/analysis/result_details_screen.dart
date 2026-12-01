@@ -178,6 +178,7 @@ class _AnswersSummary extends StatelessWidget {
         ('Symptoms', a.symptoms.map((s) => s.label).join(', ')),
         ('Duration', a.duration?.label ?? ''),
         ('Treatments', a.treatments.map((t) => t.label).join(', ')),
+        if (a.needsTreatmentName) ('Treatment used', a.treatmentName),
         ('Product', [
           ...a.suspectedProducts.map((p) => p.label),
           a.productName,

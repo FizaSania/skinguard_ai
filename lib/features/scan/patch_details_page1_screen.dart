@@ -36,6 +36,13 @@ class _PatchDetailsPage1ScreenState extends State<PatchDetailsPage1Screen> {
     Navigator.pushNamed(context, AppRoutes.patchDetails2);
   }
 
+  String _treatmentLabel(PatchAnswers a) {
+    final bought = a.treatments.contains(PreviousTreatment.storeBought);
+    final prescribed = a.treatments.contains(PreviousTreatment.prescription);
+    if (bought && prescribed) return 'Which product and prescription?';
+    return bought ? 'Which product?' : 'Which prescription?';
+  }
+
   @override
   Widget build(BuildContext context) {
     final scans = context.watch<ScanProvider>();
@@ -111,7 +118,15 @@ class _PatchDetailsPage1ScreenState extends State<PatchDetailsPage1Screen> {
           multiSelect: true,
           isSelected: a.symptoms.contains,
           onTap: (s) {
-            a.symptoms.contains(s) ? a.symptoms.remove(s) : a.symptoms.add(s);
+            // "No symptoms" is exclusive with the other options.
+            if (a.symptoms.contains(s)) {
+              a.symptoms.remove(s);
+            } else {
+              s == PatchSymptom.none
+                  ? a.symptoms.clear()
+                  : a.symptoms.remove(PatchSymptom.none);
+              a.symptoms.add(s);
+            }
             scans.answersChanged();
           },
         ),
@@ -148,9 +163,27 @@ class _PatchDetailsPage1ScreenState extends State<PatchDetailsPage1Screen> {
                   ? a.treatments.remove(t)
                   : a.treatments.add(t);
             }
+            if (!a.needsTreatmentName) a.treatmentName = '';
             scans.answersChanged();
           },
         ),
+        if (a.needsTreatmentName) ...[
+          const SizedBox(height: AppSpacing.lg),
+          AppTextField(
+            label: _treatmentLabel(a),
+            hint: 'Enter the name',
+            fieldKey: const Key('treatment_name_field'),
+            initialValue: a.treatmentName,
+            maxLength: 120,
+            textInputAction: TextInputAction.done,
+            onChanged: (v) {
+              a.treatmentName = v;
+              scans.answersChanged();
+            },
+          ),
+          error(a.isTreatmentNameMissing,
+              'Please enter the product or prescription name.'),
+        ],
       ],
     );
   }

@@ -13,6 +13,10 @@ class FeatureFlags {
   static bool lifestyle = false;
   static bool history = true;
 
+  // In-app camera preview page. When off, the phone camera opens directly.
+  // Not part of setAll: it selects a flow rather than hiding a feature.
+  static bool cameraPreviewPage = false;
+
   // Skin Analysis page
   static bool heatmap = false;
   static bool whyThisResult = true;

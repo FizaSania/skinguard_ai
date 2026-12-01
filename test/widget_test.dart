@@ -6,18 +6,70 @@ import 'package:skinguard_ai/app/routes.dart';
 import 'package:skinguard_ai/core/config/feature_flags.dart';
 import 'package:skinguard_ai/theme/app_colors.dart';
 import 'package:skinguard_ai/data/mock/mock_scan_data.dart';
+import 'package:skinguard_ai/core/widgets/selection.dart';
 import 'package:skinguard_ai/features/analysis/widgets/concern_insights.dart';
+import 'package:skinguard_ai/features/scan/widgets/face_region_selector.dart';
 import 'package:skinguard_ai/models/skin_concern.dart';
 import 'package:skinguard_ai/models/skin_scan.dart';
 import 'package:skinguard_ai/models/user_profile.dart';
 import 'package:skinguard_ai/services/analysis_service.dart';
 import 'package:skinguard_ai/services/app_services.dart';
+import 'package:skinguard_ai/services/auth_service.dart';
+import 'package:skinguard_ai/services/image_service.dart';
+import 'package:skinguard_ai/services/profile_service.dart';
+import 'package:skinguard_ai/services/recommendation_service.dart';
+import 'package:skinguard_ai/services/scan_service.dart';
 import 'package:skinguard_ai/theme/app_text_styles.dart';
+
+/// Returns queued paths; null means the user closed the camera / gallery.
+class _FakeImageService implements ImageService {
+  final List<String?> camera = [];
+  final List<String?> gallery = [];
+  int cameraOpened = 0;
+
+  @override
+  Future<String?> capturePhoto() async {
+    cameraOpened++;
+    return camera.isEmpty ? 'photo$cameraOpened.jpg' : camera.removeAt(0);
+  }
+
+  @override
+  Future<String?> pickFromGallery() async =>
+      gallery.isEmpty ? 'gallery.jpg' : gallery.removeAt(0);
+}
+
+/// Fails on the given region a fixed number of times.
+class _FlakyAnalysis implements SkinAnalysisService {
+  FaceRegion? failRegion;
+  bool failWithoutImage = false;
+
+  @override
+  Stream<AnalysisProgress> analyze(ScanSession session) async* {
+    yield const AnalysisProgress(AnalysisStage.detecting);
+    if (failRegion != null) {
+      final image = session.imageFor(failRegion);
+      failRegion = null;
+      throw AnalysisException('The photo is overexposed.', image: image);
+    }
+    if (failWithoutImage) {
+      failWithoutImage = false;
+      throw const AnalysisException('Server unreachable.');
+    }
+    yield* MockSkinAnalysisService(stageDelay: Duration.zero).analyze(session);
+  }
+}
+
+late _FakeImageService _images;
+late _FlakyAnalysis _analysis;
 
 Widget _app({String initialRoute = AppRoutes.splash}) => SkinGuardApp(
       services: AppServices(
-        analysis: MockSkinAnalysisService(
-            stageDelay: const Duration(milliseconds: 20)),
+        auth: MockAuthService(),
+        profile: MockProfileService(),
+        scan: MockScanService(),
+        recommendations: MockRecommendationService(),
+        image: _images,
+        analysis: _analysis,
       ),
       initialRoute: initialRoute,
     );
@@ -43,6 +95,32 @@ Future<void> _loginAsDemo(WidgetTester tester) async {
   await tester.pumpAndSettle();
 }
 
+bool _selected(WidgetTester tester, String label) =>
+    tester.widget<ChoiceTile>(find.widgetWithText(ChoiceTile, label)).selected;
+
+Future<void> _openPatchPage1(WidgetTester tester,
+    {List<String> regions = const ['Forehead']}) async {
+  await _loginAsDemo(tester);
+  await _tap(tester, find.text('Start Skin Analysis'));
+  await _tap(tester, find.text('Detailed Patch'));
+  for (final r in regions) {
+    await _tap(tester, find.text(r).last);
+  }
+  await _tap(tester, find.widgetWithText(FilledButton, 'Next'));
+}
+
+Future<void> _openFullFaceCamera(WidgetTester tester) async {
+  await _loginAsDemo(tester);
+  await _tap(tester, find.text('Start Skin Analysis'));
+  await _tap(tester, find.text('Full Face'));
+  await _tap(tester, find.widgetWithText(FilledButton, 'Next'));
+  await _tap(tester, find.text('Hydration'));
+  await _tap(tester, find.text('Yes').first);
+  await _tap(tester, find.text('No').last);
+  await _tap(tester, find.byTooltip('4 stars'));
+  await _tap(tester, find.widgetWithText(FilledButton, 'Next'));
+}
+
 void main() {
   setUpAll(() => AppTextStyles.useGoogleFonts = false);
 
@@ -50,6 +128,8 @@ void main() {
     // These flows cover the FYP-2 features too; "Coming Soon" tests below
     // switch the flags back off.
     FeatureFlags.setAll(true);
+    _images = _FakeImageService();
+    _analysis = _FlakyAnalysis();
     AppColors.setDark(false);
     final binding = TestWidgetsFlutterBinding.ensureInitialized();
     binding.platformDispatcher.views.first
@@ -140,18 +220,20 @@ void main() {
     expect(find.textContaining('Page 2 of 2'), findsOneWidget);
 
     await _tap(tester, find.text('No product'));
-    await _tap(tester, find.widgetWithText(FilledButton, 'Next'));
+    await _tap(tester, find.text('Night'));
+    await _tap(tester, find.text('No'));
+    expect(_selected(tester, 'Night'), isFalse);
+    expect(_selected(tester, 'No'), isTrue);
+    await _tap(tester, find.text('Next: Forehead photo'));
 
-    // Region 1: Forehead
-    expect(find.text('Forehead'), findsWidgets);
-    await _tap(tester, find.text('Use sample image (demo)'));
+    // Region 1: Forehead, camera opens without a page in between
+    expect(_images.cameraOpened, 1);
     expect(find.text('Review your photo'), findsOneWidget);
     expect(find.text('Region: Forehead'), findsOneWidget);
-    await _tap(tester, find.text('Next region'));
+    await _tap(tester, find.text('Next: Nose'));
 
     // Region 2: Nose
-    expect(find.text('1 of 2 regions captured'), findsOneWidget);
-    await _tap(tester, find.text('Use sample image (demo)'));
+    expect(_images.cameraOpened, 2);
     expect(find.text('Region: Nose'), findsOneWidget);
     await _tap(tester, find.widgetWithText(FilledButton, 'Continue'));
 
@@ -187,7 +269,110 @@ void main() {
     await _tap(tester, find.text('No').last);
     await _tap(tester, find.byTooltip('4 stars'));
     await _tap(tester, find.widgetWithText(FilledButton, 'Next'));
-    expect(find.text('Full face'), findsOneWidget); // camera title
+    expect(_images.cameraOpened, 1);
+    expect(find.text('Region: Full Face'), findsOneWidget);
+  });
+
+  testWidgets('Crucial question is above the face map', (tester) async {
+    await _loginAsDemo(tester);
+    await _tap(tester, find.text('Start Skin Analysis'));
+    expect(
+        tester.getTopLeft(find.text('CRUCIAL QUESTION')).dy,
+        lessThan(tester.getTopLeft(find.byType(FaceRegionSelector)).dy));
+  });
+
+  testWidgets('Patch page 1: No symptoms and required treatment name',
+      (tester) async {
+    await _openPatchPage1(tester);
+    await _tap(tester, find.text('Redness'));
+    await _tap(tester, find.text('No symptoms'));
+    expect(_selected(tester, 'Redness'), isFalse);
+    await _tap(tester, find.text('Bumps'));
+    expect(_selected(tester, 'No symptoms'), isFalse);
+    await _tap(tester, find.text('1–4 weeks'));
+
+    const field = Key('treatment_name_field');
+    expect(find.byKey(field), findsNothing);
+    await _tap(tester, find.text('Store-bought'));
+    expect(find.text('Which product?'), findsOneWidget);
+    await _tap(tester, find.text('Prescription'));
+    expect(find.text('Which product and prescription?'), findsOneWidget);
+
+    await tester.enterText(find.byKey(field), '   ');
+    await _tap(tester, find.widgetWithText(FilledButton, 'Next'));
+    expect(find.text('Please enter the product or prescription name.'),
+        findsOneWidget);
+
+    await _tap(tester, find.text('Home remedies'));
+    expect(find.byKey(field), findsOneWidget);
+    await _tap(tester, find.text('None'));
+    expect(find.byKey(field), findsNothing);
+
+    await _tap(tester, find.text('Prescription'));
+    expect(find.text('Which prescription?'), findsOneWidget);
+    await tester.enterText(find.byKey(field), 'Adapalene');
+    await tester.pumpAndSettle(const Duration(seconds: 5));
+    await _tap(tester, find.widgetWithText(FilledButton, 'Next'));
+    expect(find.textContaining('Page 2 of 2'), findsOneWidget);
+  });
+
+  testWidgets('Closing the camera offers the gallery and a way back',
+      (tester) async {
+    _images.camera.addAll([null, null]);
+    _images.gallery.add(null);
+    await _openFullFaceCamera(tester);
+    await _tap(tester, find.text('Upload from Gallery'));
+    await _tap(tester, find.text('Go back'));
+    expect(find.text('Full face details'), findsOneWidget);
+
+    await _tap(tester, find.widgetWithText(FilledButton, 'Next'));
+    await _tap(tester, find.text('Upload from Gallery'));
+    expect(find.text('Review your photo'), findsOneWidget);
+
+    // Retake on the review page opens the camera straight away.
+    final before = _images.cameraOpened;
+    await _tap(tester, find.text('Retake'));
+    expect(_images.cameraOpened, before + 1);
+    expect(find.text('Review your photo'), findsOneWidget);
+  });
+
+  testWidgets('Failed analysis: Retake reopens the camera for that photo',
+      (tester) async {
+    _analysis.failRegion = FaceRegion.nose;
+    await _openPatchPage1(tester, regions: ['Forehead', 'Nose']);
+    await _tap(tester, find.text('Redness'));
+    await _tap(tester, find.text('1–4 weeks'));
+    await _tap(tester, find.widgetWithText(FilledButton, 'Next'));
+    await _tap(tester, find.text('No product'));
+    await _tap(tester, find.text('Next: Forehead photo'));
+    await _tap(tester, find.text('Next: Nose'));
+    await _tap(tester, find.widgetWithText(FilledButton, 'Continue'));
+
+    expect(find.text('Analysis failed'), findsOneWidget);
+    expect(find.text('Nose: The photo is overexposed.'), findsOneWidget);
+    expect(find.text('Try again'), findsNothing);
+    expect(find.text('Back to photos'), findsNothing);
+
+    await _tap(tester, find.text('Retake'));
+    expect(_images.cameraOpened, 3);
+    expect(find.text('Region: Nose'), findsOneWidget);
+    await _tap(tester, find.widgetWithText(FilledButton, 'Continue'));
+    expect(find.text('Analysis complete'), findsOneWidget);
+  });
+
+  testWidgets('Retake after a server error can keep the current photo',
+      (tester) async {
+    _analysis.failWithoutImage = true;
+    await _openFullFaceCamera(tester);
+    await _tap(tester, find.widgetWithText(FilledButton, 'Continue'));
+    expect(find.text('Server unreachable.'), findsOneWidget);
+
+    _images.camera.add(null);
+    await _tap(tester, find.text('Retake'));
+    expect(_images.cameraOpened, 2);
+    await _tap(tester, find.text('Keep current photo'));
+    await _tap(tester, find.widgetWithText(FilledButton, 'Continue'));
+    expect(find.text('Analysis complete'), findsOneWidget);
   });
 
   testWidgets('Coming Soon items stay closed; Products still opens',

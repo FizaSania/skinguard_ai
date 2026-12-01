@@ -20,6 +20,7 @@ import '../features/products/product_detail_screen.dart';
 import '../features/products/products_screen.dart';
 import '../features/recommendations/recommendations_screen.dart';
 import '../features/scan/camera_screen.dart';
+import '../features/scan/direct_camera_screen.dart';
 import '../features/scan/full_face_questionnaire_screen.dart';
 import '../features/scan/patch_details_page1_screen.dart';
 import '../features/scan/patch_details_page2_screen.dart';
@@ -121,7 +122,9 @@ class AppRouter {
       case AppRoutes.patchDetails2:
         page = const PatchDetailsPage2Screen();
       case AppRoutes.camera:
-        page = const CameraScreen();
+        page = FeatureFlags.cameraPreviewPage
+            ? const CameraScreen()
+            : const DirectCameraScreen();
       case AppRoutes.photoReview:
         page = PhotoReviewScreen(
             region: args is ReviewArgs ? args.region : null);

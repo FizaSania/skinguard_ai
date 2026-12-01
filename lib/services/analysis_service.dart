@@ -3,8 +3,11 @@ import '../models/skin_concern.dart';
 import '../models/skin_scan.dart';
 
 class AnalysisException implements Exception {
-  const AnalysisException(this.message);
+  const AnalysisException(this.message, {this.image});
   final String message;
+
+  /// The photo that caused the failure, when known.
+  final ScanImage? image;
 
   @override
   String toString() => message;

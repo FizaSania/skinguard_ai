@@ -8,12 +8,21 @@ import '../../core/widgets/brand.dart';
 import '../../core/widgets/buttons.dart';
 import '../../core/widgets/layout.dart';
 import '../../models/skin_concern.dart';
+import '../../models/skin_scan.dart';
 import '../../providers/scan_provider.dart';
 import '../../services/analysis_service.dart';
 import '../../services/app_services.dart';
 import '../../theme/app_colors.dart';
 import '../../theme/app_text_styles.dart';
 import '../../theme/app_theme.dart';
+
+/// Returned by [AnalyzingScreen] when the user wants to retake a photo.
+class RetakeRequest {
+  const RetakeRequest(this.image);
+
+  /// The photo that failed, or null when the failure is not photo-specific.
+  final ScanImage? image;
+}
 
 /// Shows analysis progress for the current scan.
 class AnalyzingScreen extends StatefulWidget {
@@ -28,6 +37,7 @@ class _AnalyzingScreenState extends State<AnalyzingScreen> {
   AnalysisStage? _stage;
   AnalysisResult? _result;
   String? _error;
+  ScanImage? _failedImage;
 
   @override
   void initState() {
@@ -41,13 +51,19 @@ class _AnalyzingScreenState extends State<AnalyzingScreen> {
       _stage = null;
       _result = null;
       _error = null;
+      _failedImage = null;
     });
     _sub = context.read<ScanProvider>().analyzeCurrent().listen(
       (p) => setState(() {
         _stage = p.stage;
         _result = p.result;
       }),
-      onError: (Object e) => setState(() => _error = e.toString()),
+      onError: (Object e) => setState(() {
+        _failedImage = e is AnalysisException ? e.image : null;
+        // Say which photo failed when several regions were captured.
+        final region = _failedImage?.region;
+        _error = region == null ? '$e' : '${region.label}: $e';
+      }),
     );
   }
 
@@ -144,14 +160,10 @@ class _AnalyzingScreenState extends State<AnalyzingScreen> {
                 padding: const EdgeInsets.fromLTRB(
                     AppSpacing.page, 8, AppSpacing.page, AppSpacing.lg),
                 child: _error != null
-                    ? Column(
-                        children: [
-                          PrimaryButton(label: 'Try again', onPressed: _start),
-                          const SizedBox(height: AppSpacing.md),
-                          SecondaryButton(
-                              label: 'Back to photos',
-                              onPressed: () => Navigator.pop(context)),
-                        ],
+                    ? PrimaryButton(
+                        label: 'Retake',
+                        onPressed: () => Navigator.pop(
+                            context, RetakeRequest(_failedImage)),
                       )
                     : PrimaryButton(
                         label: 'View Results',

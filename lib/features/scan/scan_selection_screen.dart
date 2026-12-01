@@ -57,6 +57,14 @@ class _ScanSelectionScreenState extends State<ScanSelectionScreen> {
         ScanStepProgress(step: 1, type: session.type),
         const PageHeading('Select patch area',
             subtitle: 'Choose the part of your face you want to scan.'),
+        _CrucialQuestion(
+          selected: session.type,
+          onSelect: (type) {
+            scans.setType(type);
+            setState(() => _error = null);
+          },
+        ),
+        const SizedBox(height: AppSpacing.xl),
         FaceRegionSelector(
           selected: session.regions,
           enabled: !isFullFace,
@@ -104,14 +112,6 @@ class _ScanSelectionScreenState extends State<ScanSelectionScreen> {
                 label: const Text('Reset'),
               ),
           ],
-        ),
-        const SizedBox(height: AppSpacing.lg),
-        _CrucialQuestion(
-          selected: session.type,
-          onSelect: (type) {
-            scans.setType(type);
-            setState(() => _error = null);
-          },
         ),
         if (_error != null) ...[
           const SizedBox(height: AppSpacing.md),

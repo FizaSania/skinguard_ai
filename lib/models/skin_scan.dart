@@ -40,7 +40,8 @@ enum PatchSymptom {
   scaling('Scaling'),
   swelling('Swelling'),
   bumps('Bumps'),
-  pain('Pain');
+  pain('Pain'),
+  none('No symptoms');
 
   const PatchSymptom(this.label);
   final String label;
@@ -82,7 +83,8 @@ enum WorseTime {
   morning('Morning'),
   night('Night'),
   afterSun('After sun'),
-  afterProducts('After products');
+  afterProducts('After products'),
+  none('No');
 
   const WorseTime(this.label);
   final String label;
@@ -119,13 +121,24 @@ class PatchAnswers {
   PatchDuration? duration;
   final Set<PreviousTreatment> treatments = {};
 
+  /// Required when a store-bought or prescription treatment is selected.
+  String treatmentName = '';
+
   // Page 2
   final Set<SuspectedProduct> suspectedProducts = {};
   String productName = ''; // optional free text ("Search product")
   final Set<WorseTime> worseTimes = {};
   String finalComment = '';
 
-  bool get isPage1Complete => symptoms.isNotEmpty && duration != null;
+  bool get needsTreatmentName =>
+      treatments.contains(PreviousTreatment.storeBought) ||
+      treatments.contains(PreviousTreatment.prescription);
+
+  bool get isTreatmentNameMissing =>
+      needsTreatmentName && treatmentName.trim().isEmpty;
+
+  bool get isPage1Complete =>
+      symptoms.isNotEmpty && duration != null && !isTreatmentNameMissing;
 
   bool get isPage2Complete => suspectedProducts.isNotEmpty;
 
@@ -134,6 +147,7 @@ class PatchAnswers {
         'symptoms': symptoms.map((s) => s.name).toList(),
         'duration': duration?.name,
         'treatments': treatments.map((t) => t.name).toList(),
+        'treatmentName': needsTreatmentName ? treatmentName.trim() : null,
         'suspectedProducts': suspectedProducts.map((p) => p.name).toList(),
         'productName': productName,
         'worseTimes': worseTimes.map((w) => w.name).toList(),

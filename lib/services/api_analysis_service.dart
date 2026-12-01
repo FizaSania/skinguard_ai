@@ -63,7 +63,8 @@ class ApiAnalysisService implements SkinAnalysisService {
       final passed = qc?['passed'] == true;
       if (!passed) {
         final reason = qc?['reason']?.toString();
-        throw AnalysisException(_friendlyQualityReason(reason));
+        throw AnalysisException(_friendlyQualityReason(reason),
+            image: scanImage);
       }
 
       final serverScanId = response['scan_id']?.toString() ?? session.id;

@@ -39,10 +39,16 @@ class _PatchDetailsPage2ScreenState extends State<PatchDetailsPage2Screen> {
   Widget build(BuildContext context) {
     final scans = context.watch<ScanProvider>();
     final a = scans.current.patchAnswers;
+    final firstMissing = scans.nextMissingIndex;
     const gap = SizedBox(height: AppSpacing.xl + 4);
 
     return PageLayout(
-      bottom: PrimaryButton(label: 'Next', onPressed: _next),
+      // The camera opens next, so name the region the first photo is for.
+      bottom: PrimaryButton(
+          label: scans.current.regions.length > 1 && firstMissing != null
+              ? 'Next: ${scans.current.captureTargets[firstMissing]!.label} photo'
+              : 'Next',
+          onPressed: _next),
       children: [
         const ScanStepProgress(step: 3, type: ScanType.patch),
         const PageHeading('Patch details',
@@ -97,9 +103,15 @@ class _PatchDetailsPage2ScreenState extends State<PatchDetailsPage2Screen> {
           multiSelect: true,
           isSelected: a.worseTimes.contains,
           onTap: (w) {
-            a.worseTimes.contains(w)
-                ? a.worseTimes.remove(w)
-                : a.worseTimes.add(w);
+            // "No" is exclusive with the other options.
+            if (a.worseTimes.contains(w)) {
+              a.worseTimes.remove(w);
+            } else {
+              w == WorseTime.none
+                  ? a.worseTimes.clear()
+                  : a.worseTimes.remove(WorseTime.none);
+              a.worseTimes.add(w);
+            }
             scans.answersChanged();
           },
         ),
